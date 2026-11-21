@@ -1,0 +1,47 @@
+start_session:
+  target:
+    entity:
+      integration: therabody_goggles
+      domain: switch
+  fields:
+    mode:
+      selector:
+        select:
+          options: [smart_relax, focus, sleep, custom]
+    heat:
+      selector:
+        select:
+          options: ["off", "low", "medium", "high"]
+    vibration:
+      selector:
+        select:
+          options: ["off", "low", "high", "wave", "pulse"]
+    duration:
+      selector:
+        number:
+          min: 1
+          max: 30
+          unit_of_measurement: min
+    air_chambers:
+      selector:
+        select:
+          multiple: true
+          options: ["1", "2", "3"]
+    chamber_order:
+      selector:
+        select:
+          options: ["1-2-3", "1-3-2", "2-1-3", "2-3-1", "3-1-2", "3-2-1"]
+    inflate_seconds:
+      selector:
+        number: {min: 2, max: 10, unit_of_measurement: s}
+    hold_seconds:
+      selector:
+        number: {min: 2, max: 10, unit_of_measurement: s}
+    release_seconds:
+      selector:
+        number: {min: 2, max: 10, unit_of_measurement: s}
+    vibration_motors:
+      selector:
+        select:
+          multiple: true
+          options: ["1", "2", "3", "4"]

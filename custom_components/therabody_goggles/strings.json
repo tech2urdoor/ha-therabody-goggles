@@ -1,0 +1,262 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "confirm": {
+        "description": "Set up {name}?"
+      },
+      "user": {
+        "data": {
+          "address": "Goggles"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "These goggles are already set up.",
+      "no_devices_found": "No SmartGoggles heard by a connectable Bluetooth adapter or proxy.",
+      "not_supported": "Not a SmartGoggles device."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "battery": {
+        "name": "Battery"
+      },
+      "mode": {
+        "name": "Mode",
+        "state": {
+          "off": "Off",
+          "smart_relax": "Smart Relax",
+          "focus": "Focus",
+          "sleep": "Sleep",
+          "unknown": "Unknown"
+        }
+      },
+      "elapsed": {
+        "name": "Session elapsed"
+      },
+      "heat_temperature": {
+        "name": "Heat temperature"
+      },
+      "active_chamber": {
+        "name": "Active air chamber"
+      },
+      "error": {
+        "name": "Error",
+        "state": {
+          "none": "None",
+          "heater_temperature": "Heater temperature",
+          "battery_temperature": "Battery temperature",
+          "battery_and_heater_temperature": "Battery and heater temperature",
+          "heart_rate_module": "Heart-rate module",
+          "heater_and_heart_rate_module": "Heater and heart-rate module",
+          "battery_and_heart_rate_module": "Battery and heart-rate module",
+          "battery_heater_and_heart_rate_module": "Battery, heater and heart-rate module",
+          "unknown": "Unknown"
+        }
+      },
+      "heart_rate": {
+        "name": "Heart rate"
+      },
+      "hrv": {
+        "name": "Heart rate variability"
+      },
+      "heat_level": {
+        "name": "Heat level",
+        "state": {
+          "off": "Off",
+          "low": "Low (37 °C)",
+          "medium": "Medium (40 °C)",
+          "high": "High (43 °C)",
+          "unknown": "Unknown"
+        }
+      },
+      "vibration_level": {
+        "name": "Vibration level",
+        "state": {
+          "off": "Off",
+          "low": "Low",
+          "high": "High",
+          "wave": "Wave",
+          "pulse": "Pulse",
+          "unknown": "Unknown"
+        }
+      }
+    },
+    "binary_sensor": {
+      "charging": {
+        "name": "Charging"
+      },
+      "running": {
+        "name": "Session running"
+      },
+      "heat": {
+        "name": "Heat"
+      },
+      "vibration": {
+        "name": "Vibration"
+      },
+      "awake": {
+        "name": "Awake"
+      },
+      "worn": {
+        "name": "Worn"
+      }
+    },
+    "select": {
+      "session_mode": {
+        "name": "Session mode",
+        "state": {
+          "smart_relax": "Smart Relax",
+          "focus": "Focus",
+          "sleep": "Sleep",
+          "custom": "Custom"
+        }
+      },
+      "session_heat": {
+        "name": "Session heat",
+        "state": {
+          "off": "Off",
+          "low": "Low (37 °C)",
+          "medium": "Medium (40 °C)",
+          "high": "High (43 °C)"
+        }
+      },
+      "session_vibration": {
+        "name": "Session vibration",
+        "state": {
+          "off": "Off",
+          "low": "Low",
+          "high": "High",
+          "wave": "Wave",
+          "pulse": "Pulse"
+        }
+      },
+      "custom_order": {
+        "name": "Custom air order",
+        "state": {
+          "1-2-3": "1 → 2 → 3",
+          "1-3-2": "1 → 3 → 2",
+          "2-1-3": "2 → 1 → 3",
+          "2-3-1": "2 → 3 → 1",
+          "3-1-2": "3 → 1 → 2",
+          "3-2-1": "3 → 2 → 1"
+        }
+      }
+    },
+    "number": {
+      "session_duration": {
+        "name": "Session duration"
+      },
+      "custom_inflate": {
+        "name": "Custom inflate time"
+      },
+      "custom_hold": {
+        "name": "Custom hold time"
+      },
+      "custom_release": {
+        "name": "Custom release time"
+      }
+    },
+    "switch": {
+      "session": {
+        "name": "Session"
+      },
+      "heart_rate_monitor": {
+        "name": "Heart-rate monitor",
+        "state_attributes": {
+          "streaming": {
+            "name": "Streaming"
+          }
+        }
+      },
+      "power_button_session": {
+        "name": "Power button starts and stops sessions"
+      },
+      "custom_chamber_1": {
+        "name": "Custom air: temples"
+      },
+      "custom_chamber_2": {
+        "name": "Custom air: over the eyes"
+      },
+      "custom_chamber_3": {
+        "name": "Custom air: beside the nose"
+      },
+      "custom_motor_1": {
+        "name": "Custom vibration motor 1"
+      },
+      "custom_motor_2": {
+        "name": "Custom vibration motor 2"
+      },
+      "custom_motor_3": {
+        "name": "Custom vibration motor 3"
+      },
+      "custom_motor_4": {
+        "name": "Custom vibration motor 4"
+      }
+    },
+    "event": {
+      "power_button": {
+        "name": "Power button",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "single_press": "Single press",
+              "double_press": "Double press",
+              "triple_press": "Triple press",
+              "multi_press": "Four or more presses"
+            }
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "start_session": {
+      "name": "Start session",
+      "description": "Start a session. Anything left out uses the Session selects and duration.",
+      "fields": {
+        "mode": {
+          "name": "Mode",
+          "description": "smart_relax, focus or sleep."
+        },
+        "heat": {
+          "name": "Heat",
+          "description": "off, low (37 °C), medium (40 °C) or high (43 °C)."
+        },
+        "vibration": {
+          "name": "Vibration",
+          "description": "off, low, high, wave or pulse."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "Minutes, 1 to 30."
+        },
+        "air_chambers": {
+          "name": "Air chambers",
+          "description": "Which chambers inflate: 1 temples, 2 over the eyes, 3 beside the nose. Leave out for the mode's own pattern."
+        },
+        "chamber_order": {
+          "name": "Chamber order",
+          "description": "The order they inflate in."
+        },
+        "inflate_seconds": {
+          "name": "Inflate seconds",
+          "description": "Seconds each chamber inflates."
+        },
+        "hold_seconds": {
+          "name": "Hold seconds",
+          "description": "Seconds each chamber holds its pressure."
+        },
+        "release_seconds": {
+          "name": "Release seconds",
+          "description": "Seconds each chamber releases."
+        },
+        "vibration_motors": {
+          "name": "Vibration motors",
+          "description": "Which of the four motors run (1-4). Leave out for all four."
+        }
+      }
+    }
+  }
+}
