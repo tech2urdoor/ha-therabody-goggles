@@ -93,3 +93,18 @@ async def test_write_failure_is_a_clean_error(hass: HomeAssistant, goggles) -> N
         await turn_on(hass)
     assert goggles.starts == []
     await remove(hass, entry)
+
+
+
+async def test_press_then_lost_link_starts_nothing(hass: HomeAssistant, goggles, clock) -> None:
+    """A press Home Assistant heard just before the link dropped is not acted on over a new link."""
+    entry = await add_goggles(hass)
+    goggles.press_power(1)
+    await settle(hass)
+    goggles.drop_link()
+    await settle(hass)
+    await later(hass, clock, BUTTON_SETTLE_SECONDS + 0.1)
+    assert goggles.starts == [] and goggles.stores_written() == 0
+    # The press still reaches automations.
+    assert value(hass, "event", "power_button") != "unknown"
+    await remove(hass, entry)

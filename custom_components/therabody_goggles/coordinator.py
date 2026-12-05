@@ -48,6 +48,7 @@ class GogglesCoordinator(DataUpdateCoordinator[P.Status]):
         self._last_clicks = 0
         self._pending_clicks = 0
         self._clicks_cancel: CALLBACK_TYPE | None = None
+        self._links_lost = 0  # counts dropped links, so a press heard on one link isn't acted on over the next
         self._button_listeners: list[Callable[[int], None]] = []
 
     @callback
@@ -67,11 +68,14 @@ class GogglesCoordinator(DataUpdateCoordinator[P.Status]):
         self._pending_clicks = clicks
         if self._clicks_cancel:
             self._clicks_cancel()
+        link = self._links_lost
 
         @callback
         def _settled(_now) -> None:
             self._clicks_cancel = None
-            self._power_button(self._pending_clicks)
+            # If the link dropped since the press, the button acts on the goggles again and nobody is looking at
+            # Home Assistant: tell automations, but start or stop nothing over a new link.
+            self._power_button(self._pending_clicks, act=link == self._links_lost)
         self._clicks_cancel = async_call_later(self.hass, BUTTON_SETTLE_SECONDS, _settled)
 
     def _follow_goggles(self, status: P.Status) -> None:
@@ -95,11 +99,11 @@ class GogglesCoordinator(DataUpdateCoordinator[P.Status]):
         return lambda: self._button_listeners.remove(cb)
 
     @callback
-    def _power_button(self, clicks: int) -> None:
-        _LOGGER.debug("%s: power button x%s", self.name, clicks)
+    def _power_button(self, clicks: int, act: bool = True) -> None:
+        _LOGGER.debug("%s: power button x%s%s", self.name, clicks, "" if act else ", link lost since: not acted on")
         for cb in list(self._button_listeners):
             cb(clicks)
-        if not self.settings.get(POWER_BUTTON_KEY, True):
+        if not act or not self.settings.get(POWER_BUTTON_KEY, True):
             return
         if clicks == 1:
             self.config_entry.async_create_background_task(self.hass, self._toggle_session(), "goggles power button")
@@ -149,6 +153,7 @@ class GogglesCoordinator(DataUpdateCoordinator[P.Status]):
     @callback
     def _link_lost(self) -> None:
         """The Bluetooth link dropped (or we dropped it)."""
+        self._links_lost += 1
         was_monitoring, self.monitor_active = self.monitor_active, False
         if was_monitoring:
             self._monitor_next_try = 0.0  # a dropped link isn't a reason to wait: reconnect on the next advert
