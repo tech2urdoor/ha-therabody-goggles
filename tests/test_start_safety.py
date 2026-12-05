@@ -54,6 +54,22 @@ async def test_two_starts_at_once_send_one(hass: HomeAssistant, goggles) -> None
 
 
 
+async def test_lost_answer_to_a_start_shows_the_truth_and_is_not_resent(hass: HomeAssistant, goggles,
+                                                                        quick_timeouts) -> None:
+    """The goggles started but their answer was lost: the switch must show the session, and a retry send nothing."""
+    entry = await add_goggles(hass)
+    goggles.drop_next.add(0x02)
+    with pytest.raises(HomeAssistantError, match="no reply"):
+        await turn_on(hass)
+    assert goggles.running
+    assert value(hass, "switch", "session") == STATE_ON
+    with pytest.raises(HomeAssistantError, match="already running"):
+        await turn_on(hass)
+    assert len(goggles.starts) == 1
+    await remove(hass, entry)
+
+
+
 async def test_connect_failure_is_a_clean_error(hass: HomeAssistant, goggles) -> None:
     """Advertising but the connect fails: the action says so, rather than raising a bare Bluetooth error."""
     entry = await add_goggles(hass)

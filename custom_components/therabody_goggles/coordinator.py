@@ -356,6 +356,8 @@ class GogglesCoordinator(DataUpdateCoordinator[P.Status]):
                         else "The goggles refused to start")
                 self.last_mode = mode
         except GogglesError as err:
+            # The start may have reached the goggles with its answer lost: read again, so the switch shows what runs.
+            await self.async_refresh()
             raise HomeAssistantError(str(err)) from err
         await self.async_refresh()
 

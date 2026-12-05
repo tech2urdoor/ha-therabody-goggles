@@ -13,7 +13,8 @@ Seen on real goggles, and copied here:
 - 21 with 01 starts the heart-rate stream and gets no short answer; 21 with 00 stops it and answers 00.
 - While connected a press of the power button only counts in status byte 9 (1 single, 2 double), back to 0 about 2 s
   later. The heat and vibration buttons act by themselves: heat steps 37 -> 40 -> 43, vibration 50 -> 90 -> off.
-- A command sent right behind another without waiting for its answer can be dropped (drop_next models a lost one).
+- A command sent right behind another without waiting for its answer can be dropped (drop_next models a lost
+  answer, and the status frame pushed right behind it is lost with it).
 
 Guessed, since nothing showed it:
 - 06 (set the clock) answers 01. The real answer was never recorded; the integration doesn't need one.
@@ -146,13 +147,15 @@ class FakeGoggles:
         cb = client.notify
         asyncio.get_running_loop().call_soon(lambda: client.is_connected and cb(None, bytearray(raw)))
 
-    def _answer(self, ftype: int, data: list[int] | bytes) -> None:
+    def _answer(self, ftype: int, data: list[int] | bytes) -> bool:
+        """Send an answer, unless it is to be lost. Says whether it went."""
         if ftype in self.silent:
-            return
+            return False
         if ftype in self.drop_next:
             self.drop_next.discard(ftype)
-            return
+            return False
         self._send(goggles_frame(ftype, data))
+        return True
 
     def push_status(self) -> None:
         self._send(goggles_frame(0x03, self.status_bytes()))
@@ -201,12 +204,13 @@ class FakeGoggles:
                 self._answer(0x02, [0])
                 return
             self.session = {**stored, "elapsed": 0}
-            self._answer(0x02, [1])
+            sent = self._answer(0x02, [1])
         else:
             if self.session is not None and MODE_BIT.get(self.session["type"]) == value:
                 self.session = None
-            self._answer(0x02, [1])
-        self.push_status()
+            sent = self._answer(0x02, [1])
+        if sent:  # a lost answer loses the status frame pushed right behind it too
+            self.push_status()
 
     # ---- what a person or time does ----
 
