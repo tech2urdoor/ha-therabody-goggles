@@ -362,6 +362,11 @@ async def test_a_button_started_session_and_its_buttons(hass: HomeAssistant, gog
     await settle(hass)
     assert value(hass, "sensor", "heat_level") == "high"
     assert value(hass, "select", "session_heat") == "high"
+    goggles.press_heat()
+    await settle(hass)
+    assert value(hass, "sensor", "heat_level") == "off"
+    assert value(hass, "binary_sensor", "heat") == "off"
+    assert value(hass, "select", "session_heat") == "off"
     goggles.press_vibration()
     await settle(hass)
     assert value(hass, "select", "session_vibration") == "high"

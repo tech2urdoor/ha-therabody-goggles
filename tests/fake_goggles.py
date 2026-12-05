@@ -12,7 +12,8 @@ Seen on real goggles, and copied here:
 - 20 answers product info with the firmware in BCD in bytes 4 and 5.
 - 21 with 01 starts the heart-rate stream and gets no short answer; 21 with 00 stops it and answers 00.
 - While connected a press of the power button only counts in status byte 9 (1 single, 2 double), back to 0 about 2 s
-  later. The heat and vibration buttons act by themselves: heat steps 37 -> 40 -> 43, vibration 50 -> 90 -> off.
+  later. The heat and vibration buttons act by themselves: in a session heat steps 37 -> 40 -> 43 -> off,
+  vibration 50 -> 90 -> off.
 - A command sent right behind another without waiting for its answer can be dropped (drop_next models a lost
   answer, and the status frame pushed right behind it is lost with it).
 
@@ -36,7 +37,7 @@ FIRMWARE = (0x21, 0x67)  # 2.1.67, the firmware docs/protocol.md was written fro
 TX, RX = 0xAA, 0xBB
 MODE_BIT = {0x81: 1, 0x82: 2, 0x83: 4, 1: 1, 2: 2, 3: 4}
 BUTTON_PRESETS = {1: (0x01, 0b101, 0, 5, 37, 50), 2: (0x02, 0b111, 5, 4, 40, 50), 3: (0x03, 0b001, 0, 6, 0, 0)}
-HEAT_STEPS = [37, 40, 43]
+HEAT_STEPS = [37, 40, 43, 0]
 VIBRATION_STEPS = [50, 90, 0]
 
 
@@ -253,9 +254,9 @@ class FakeGoggles:
     def press_heat(self) -> None:
         s = self.session
         if s is None:
-            self.idle_heat = HEAT_STEPS[(HEAT_STEPS.index(self.idle_heat) + 1) % 3]
+            self.idle_heat = HEAT_STEPS[(HEAT_STEPS.index(self.idle_heat) + 1) % len(HEAT_STEPS)]
             return
-        s["heat"] = HEAT_STEPS[(HEAT_STEPS.index(s["heat"]) + 1) % 3] if s["heat"] in HEAT_STEPS else 37
+        s["heat"] = HEAT_STEPS[(HEAT_STEPS.index(s["heat"]) + 1) % len(HEAT_STEPS)] if s["heat"] in HEAT_STEPS else 37
         self.push_status()
 
     def press_vibration(self) -> None:
