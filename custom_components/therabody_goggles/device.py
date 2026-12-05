@@ -6,6 +6,7 @@ import logging
 from collections.abc import Callable
 
 from bleak.backends.device import BLEDevice
+from bleak.exc import BleakError
 from bleak_retry_connector import BleakClientWithServiceCache, establish_connection
 
 from homeassistant.util import dt as dt_util
@@ -42,10 +43,13 @@ class GogglesClient:
     async def ensure(self, ble_device: BLEDevice) -> None:
         if self.connected:
             return
-        client = await establish_connection(
-            BleakClientWithServiceCache, ble_device, self._name,
-            disconnected_callback=self._on_disconnect, max_attempts=3,
-        )
+        try:
+            client = await establish_connection(
+                BleakClientWithServiceCache, ble_device, self._name,
+                disconnected_callback=self._on_disconnect, max_attempts=3,
+            )
+        except (BleakError, TimeoutError, OSError) as err:
+            raise GogglesError(f"could not connect: {err}") from err
         self._client = client
         self.heart_rate_streaming = False
         try:
@@ -58,6 +62,9 @@ class GogglesClient:
                 info = await self.request(P.T_PRODUCT, [1], required=False)
                 if info:
                     self.firmware = P.parse_firmware(info)
+        except BleakError as err:
+            await self.disconnect()
+            raise GogglesError(f"connect failed: {err}") from err
         except Exception:
             await self.disconnect()
             raise
@@ -68,7 +75,11 @@ class GogglesClient:
         fut: asyncio.Future[bytes] = asyncio.get_running_loop().create_future()
         self._waiters[ftype] = fut
         _LOGGER.debug("%s -> %s", self._name, P.frame(ftype, data).hex(" "))
-        await self._client.write_gatt_char(WRITE_UUID, P.frame(ftype, data), response=False)
+        try:
+            await self._client.write_gatt_char(WRITE_UUID, P.frame(ftype, data), response=False)
+        except BleakError as err:
+            self._waiters.pop(ftype, None)
+            raise GogglesError(f"write failed: {err}") from err
         try:
             return await asyncio.wait_for(fut, timeout)
         except TimeoutError:
@@ -83,7 +94,10 @@ class GogglesClient:
         if not self.connected:
             raise GogglesError("not connected")
         if on:
-            await self._client.write_gatt_char(WRITE_UUID, P.frame(P.T_HEART_RATE, [1]), response=False)
+            try:
+                await self._client.write_gatt_char(WRITE_UUID, P.frame(P.T_HEART_RATE, [1]), response=False)
+            except BleakError as err:
+                raise GogglesError(f"write failed: {err}") from err
         else:
             await self.request(P.T_HEART_RATE, [0], required=False)
         self.heart_rate_streaming = on
