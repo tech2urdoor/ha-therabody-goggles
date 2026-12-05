@@ -338,6 +338,10 @@ class GogglesCoordinator(DataUpdateCoordinator[P.Status]):
         try:
             async with self.client.lock:
                 await self.client.ensure(self._ble_device())
+                # Read first, under the same lock as the writes: a session already running (started here, by their
+                # own button, or by a second caller a moment ago) is not sent again.
+                if (await self.client.read_status()).running:
+                    raise HomeAssistantError("A session is already running. Stop it first.")
                 ok = await self.client.request(P.T_SET_PRESET, P.session_payload(
                     mode, HEAT_LEVELS[heat], VIBRATION_LEVELS[vibration], duration, chambers=air_chambers,
                     order=chamber_order, inflate=inflate_seconds, hold=hold_seconds, release=release_seconds,

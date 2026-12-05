@@ -45,8 +45,8 @@ async def test_switch_starts_with_the_settings_then_stops(hass: HomeAssistant, g
     entry = await add_goggles(hass)
     before = len(goggles.received)
     await turn_on(hass)
-    # Store the session, then start it, each answered before the next goes.
-    assert sent_after(goggles, before)[:2] == [0x08, 0x02]
+    # Read that nothing runs, store the session, then start it, each answered before the next goes.
+    assert sent_after(goggles, before)[:3] == [0x03, 0x08, 0x02]
     stored = [d for t, d in goggles.received if t == 0x08]
     assert stored == [SMART_RELAX_LOW]
     assert goggles.starts == [bytes([1, 1, 1, 0, 0, 0, 0])]

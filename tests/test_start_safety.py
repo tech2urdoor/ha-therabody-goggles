@@ -17,6 +17,43 @@ from helpers import add_goggles, call, entity_id, later, remove, settle, value
 from test_sessions import coordinator, press, start_session, turn_on
 
 
+async def test_second_start_while_running_is_not_sent(hass: HomeAssistant, goggles) -> None:
+    entry = await add_goggles(hass)
+    await turn_on(hass)
+    # The switch is on; asking again (an automation, a second tap) must not send the session again.
+    with pytest.raises(HomeAssistantError, match="already running"):
+        await turn_on(hass)
+    with pytest.raises(HomeAssistantError, match="already running"):
+        await start_session(hass, heat="high")
+    assert len(goggles.starts) == 1 and goggles.stores_written() == 1
+    assert goggles.session["heat"] == 37
+    await remove(hass, entry)
+
+
+
+async def test_second_start_while_a_button_session_runs(hass: HomeAssistant, goggles) -> None:
+    """Started with their own button and not yet seen: the fresh read before a start finds it."""
+    entry = await add_goggles(hass)
+    goggles.session_unannounced(1)
+    with pytest.raises(HomeAssistantError, match="already running"):
+        await turn_on(hass)
+    assert goggles.starts == [] and goggles.stores_written() == 0
+    assert value(hass, "switch", "session") == STATE_ON
+    await remove(hass, entry)
+
+
+
+async def test_two_starts_at_once_send_one(hass: HomeAssistant, goggles) -> None:
+    entry = await add_goggles(hass)
+    c = coordinator(hass)
+    results = await asyncio.gather(c.async_start_session(), c.async_start_session(), return_exceptions=True)
+    await settle(hass)
+    assert len(goggles.starts) == 1
+    assert sum(isinstance(r, HomeAssistantError) for r in results) == 1
+    await remove(hass, entry)
+
+
+
 async def test_connect_failure_is_a_clean_error(hass: HomeAssistant, goggles) -> None:
     """Advertising but the connect fails: the action says so, rather than raising a bare Bluetooth error."""
     entry = await add_goggles(hass)
