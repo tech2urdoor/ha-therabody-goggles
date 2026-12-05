@@ -94,6 +94,8 @@ data:
 
 Every field is optional. A field left out takes the value of its select or number.
 
+A start is refused while a session is already running, however that one was started: stop it first.
+
 The three modes differ in their air pattern, the way the goggles' own presets have them:
 
 | Mode | Air chambers | Order | Seconds to inflate, hold and release |
@@ -292,6 +294,11 @@ on debug logging for `custom_components.therabody_goggles` to see every frame se
 - `python tests/test_protocol.py` checks the frame building and parsing. It needs only Python, no
   Home Assistant and no goggles.
 - `python tests/check_imports.py` imports every module against an installed Home Assistant.
+- `bash tests/run.sh` sets the integration up in a throwaway Home Assistant against pretend goggles
+  (`tests/fake_goggles.py`) and runs every test: adding them, polls, a dropped link, every entity,
+  sessions, the power button and diagnostics. It needs [uv](https://docs.astral.sh/uv/), and no
+  goggles or Bluetooth adapter. The pretend goggles copy what real ones were seen to do, and say
+  where they guess.
 
 ## Interoperability and lawful use
 

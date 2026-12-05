@@ -46,14 +46,21 @@ jobs:
         run: python tests/test_protocol.py
 
   homeassistant:
-    name: Imports in Home Assistant
+    name: Runs in Home Assistant, against pretend goggles
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
-      - name: Install Home Assistant and its Bluetooth stack
-        run: pip install pytest-homeassistant-custom-component bleak-retry-connector aiousbwatcher serialx
+      - name: Every file compiles
+        run: python -m compileall -q custom_components tests
+      - name: Install Home Assistant's test kit and what its Bluetooth integrations need
+        run: |
+          pip install pytest-homeassistant-custom-component
+          python tests/check_imports.py --requirements > "$RUNNER_TEMP/requirements.txt"
+          pip install -r "$RUNNER_TEMP/requirements.txt"
       - name: Every module imports
         run: python tests/check_imports.py
+      - name: The integration set up in Home Assistant, against pretend goggles
+        run: pytest -q
