@@ -4,11 +4,13 @@ hassfest and HACS only read the manifest, so neither can notice that the code as
 for something it doesn't have. This can: the entity descriptions are built at import, so a wrong
 device class or entity category fails here.
 
+    python tests/check_imports.py --requirements   # what Home Assistant's Bluetooth integrations need
     python tests/check_imports.py
 """
 from __future__ import annotations
 
 import importlib
+import json
 import sys
 from pathlib import Path
 
@@ -16,7 +18,30 @@ ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = "custom_components.therabody_goggles"
 
 
+def bluetooth_requirements() -> list[str]:
+    """Home Assistant installs these per integration at run time, so a bare pip install lacks them."""
+    import homeassistant.components
+
+    components = Path(homeassistant.components.__file__).parent
+    manifest = json.loads((ROOT / "custom_components" / "therabody_goggles" / "manifest.json").read_text())
+    seen: set[str] = set()
+    wanted: list[str] = list(manifest.get("requirements", []))
+    todo = ["bluetooth", *manifest.get("dependencies", [])]
+    while todo:
+        name = todo.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        found = json.loads((components / name / "manifest.json").read_text())
+        wanted += found.get("requirements", [])
+        todo += found.get("dependencies", []) + found.get("after_dependencies", [])
+    return sorted(set(wanted))
+
+
 def main() -> int:
+    if "--requirements" in sys.argv:
+        print("\n".join(bluetooth_requirements()))
+        return 0
     sys.path.insert(0, str(ROOT))
     modules = sorted((ROOT / "custom_components" / "therabody_goggles").glob("*.py"))
     failed = 0
