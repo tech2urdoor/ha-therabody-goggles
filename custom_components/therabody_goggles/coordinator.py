@@ -48,6 +48,7 @@ class GogglesCoordinator(DataUpdateCoordinator[P.Status]):
         self._last_clicks = 0
         self._pending_clicks = 0
         self._clicks_cancel: CALLBACK_TYPE | None = None
+        self._let_go_until = 0.0  # monotonic; after a double press nothing connects before this unless asked to
         self._links_lost = 0  # counts dropped links, so a press heard on one link isn't acted on over the next
         self._button_listeners: list[Callable[[int], None]] = []
 
@@ -120,7 +121,7 @@ class GogglesCoordinator(DataUpdateCoordinator[P.Status]):
             except HomeAssistantError as err:
                 _LOGGER.warning("%s: power button: %s", self.name, err)
         self.monitor_active = False
-        self._monitor_next_try = time.monotonic() + LET_GO_SECONDS
+        self._monitor_next_try = self._let_go_until = time.monotonic() + LET_GO_SECONDS
         async with self.client.lock:
             await self.client.disconnect()
         self._clear_heart_rate()
@@ -303,6 +304,11 @@ class GogglesCoordinator(DataUpdateCoordinator[P.Status]):
             self._clear_heart_rate()
             return self._asleep_status()
         self.polled_asleep = False
+        if not self.client.connected and time.monotonic() < self._let_go_until:
+            # Let go by a double press: a poll that connected would own the power button again, and the press meant
+            # to switch them off would start a session. Keep showing what was last read.
+            self.update_interval = IDLE_INTERVAL
+            return self.data
         try:
             async with self.client.lock:
                 await self.client.ensure(self._ble_device())
@@ -326,6 +332,7 @@ class GogglesCoordinator(DataUpdateCoordinator[P.Status]):
                                   inflate_seconds: int | None = None, hold_seconds: int | None = None,
                                   release_seconds: int | None = None, vibration_motors: list[int] | None = None) -> None:
         self._require_awake()
+        self._let_go_until = 0.0  # asked for: the wait after a double press is over
         s = self.settings
         mode, heat, vibration = mode or s["mode"], heat or s["heat"], vibration or s["vibration"]
         duration = int(duration or s["duration"])

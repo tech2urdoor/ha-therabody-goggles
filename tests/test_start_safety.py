@@ -12,8 +12,8 @@ from homeassistant.const import STATE_ON
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
-from custom_components.therabody_goggles.const import BUTTON_SETTLE_SECONDS, DOMAIN, LET_GO_SECONDS
-from helpers import add_goggles, call, entity_id, later, remove, settle, value
+from custom_components.therabody_goggles.const import BUTTON_SETTLE_SECONDS, LET_GO_SECONDS
+from helpers import add_goggles, later, remove, settle, value
 from test_sessions import coordinator, press, start_session, turn_on
 
 
@@ -30,7 +30,6 @@ async def test_second_start_while_running_is_not_sent(hass: HomeAssistant, goggl
     await remove(hass, entry)
 
 
-
 async def test_second_start_while_a_button_session_runs(hass: HomeAssistant, goggles) -> None:
     """Started with their own button and not yet seen: the fresh read before a start finds it."""
     entry = await add_goggles(hass)
@@ -42,7 +41,6 @@ async def test_second_start_while_a_button_session_runs(hass: HomeAssistant, gog
     await remove(hass, entry)
 
 
-
 async def test_two_starts_at_once_send_one(hass: HomeAssistant, goggles) -> None:
     entry = await add_goggles(hass)
     c = coordinator(hass)
@@ -51,7 +49,6 @@ async def test_two_starts_at_once_send_one(hass: HomeAssistant, goggles) -> None
     assert len(goggles.starts) == 1
     assert sum(isinstance(r, HomeAssistantError) for r in results) == 1
     await remove(hass, entry)
-
 
 
 async def test_lost_answer_to_a_start_shows_the_truth_and_is_not_resent(hass: HomeAssistant, goggles,
@@ -69,7 +66,6 @@ async def test_lost_answer_to_a_start_shows_the_truth_and_is_not_resent(hass: Ho
     await remove(hass, entry)
 
 
-
 async def test_connect_failure_is_a_clean_error(hass: HomeAssistant, goggles) -> None:
     """Advertising but the connect fails: the action says so, rather than raising a bare Bluetooth error."""
     entry = await add_goggles(hass)
@@ -80,7 +76,6 @@ async def test_connect_failure_is_a_clean_error(hass: HomeAssistant, goggles) ->
         await turn_on(hass)
     assert goggles.starts == []
     await remove(hass, entry)
-
 
 
 async def test_write_failure_is_a_clean_error(hass: HomeAssistant, goggles) -> None:
@@ -95,7 +90,6 @@ async def test_write_failure_is_a_clean_error(hass: HomeAssistant, goggles) -> N
     await remove(hass, entry)
 
 
-
 async def test_press_then_lost_link_starts_nothing(hass: HomeAssistant, goggles, clock) -> None:
     """A press Home Assistant heard just before the link dropped is not acted on over a new link."""
     entry = await add_goggles(hass)
@@ -107,4 +101,31 @@ async def test_press_then_lost_link_starts_nothing(hass: HomeAssistant, goggles,
     assert goggles.starts == [] and goggles.stores_written() == 0
     # The press still reaches automations.
     assert value(hass, "event", "power_button") != "unknown"
+    await remove(hass, entry)
+
+
+async def test_let_go_means_no_connect_at_all(hass: HomeAssistant, goggles, clock) -> None:
+    """After a double press, nothing reconnects until the wait is over: not an advert and not a poll. A poll that
+    connected would own the power button again, and the press meant to switch them off would start a session."""
+    entry = await add_goggles(hass)
+    await turn_on(hass)
+    await press(hass, goggles, clock, 2)
+    assert not goggles.connected
+    for _ in range(int(LET_GO_SECONDS // 30) - 1):
+        await later(hass, clock, 30)
+        coordinator(hass).check_presence()
+        await settle(hass)
+        assert not goggles.connected
+    # Their own button works now: a press switches them off.
+    goggles.press_power(1)
+    assert not goggles.awake
+    assert len(goggles.starts) == 1
+    await remove(hass, entry)
+
+
+async def test_let_go_still_allows_a_start_that_is_asked_for(hass: HomeAssistant, goggles, clock) -> None:
+    entry = await add_goggles(hass)
+    await press(hass, goggles, clock, 2)
+    await turn_on(hass)
+    assert len(goggles.starts) == 1 and goggles.running
     await remove(hass, entry)
