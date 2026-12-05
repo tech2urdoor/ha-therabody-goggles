@@ -45,7 +45,7 @@ class GogglesCoordinator(DataUpdateCoordinator[P.Status]):
         self._last_kick = 0.0
         self.polled_asleep = False  # the last poll found them asleep and kept the last-known status
         self._last_flags: tuple | None = None
-        self._last_clicks = 0
+        self._last_clicks: int | None = None  # None until a link's first status says where the count stands
         self._pending_clicks = 0
         self._clicks_cancel: CALLBACK_TYPE | None = None
         self._let_go_until = 0.0  # monotonic; after a double press nothing connects before this unless asked to
@@ -64,6 +64,10 @@ class GogglesCoordinator(DataUpdateCoordinator[P.Status]):
         """The goggles hold a press count (1, 2...) in their status for ~2 s, then go back to 0. A press is a rise to a
         new count; wait a moment after the last rise so a double press reads as one double, not a single then a double."""
         prev, self._last_clicks = self._last_clicks, clicks
+        if prev is None:
+            # A link's first status: a count already there was pressed before Home Assistant was listening (the
+            # press that woke them, perhaps), so it is where the count stands, not a press to act on.
+            return
         if not clicks or clicks <= prev:
             return
         self._pending_clicks = clicks
@@ -155,6 +159,7 @@ class GogglesCoordinator(DataUpdateCoordinator[P.Status]):
     def _link_lost(self) -> None:
         """The Bluetooth link dropped (or we dropped it)."""
         self._links_lost += 1
+        self._last_clicks = None
         was_monitoring, self.monitor_active = self.monitor_active, False
         if was_monitoring:
             self._monitor_next_try = 0.0  # a dropped link isn't a reason to wait: reconnect on the next advert

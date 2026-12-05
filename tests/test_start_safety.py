@@ -129,3 +129,31 @@ async def test_let_go_still_allows_a_start_that_is_asked_for(hass: HomeAssistant
     await turn_on(hass)
     assert len(goggles.starts) == 1 and goggles.running
     await remove(hass, entry)
+
+
+@pytest.mark.parametrize("presses", [1, 2])
+async def test_a_count_already_there_when_the_link_comes_up_starts_nothing(hass: HomeAssistant, goggles, clock,
+                                                                           presses) -> None:
+    """Whether real goggles ever hold a press count from before the connect (the press that woke them, say) wasn't
+    seen. If they do, the first status on a new link would read as a fresh press, and one press starts a session. Each
+    link's first status is taken as where the count stands, not as a press."""
+    goggles.clicks = presses
+    entry = await add_goggles(hass)
+    await later(hass, clock, BUTTON_SETTLE_SECONDS + 0.1)
+    assert goggles.starts == [] and goggles.connected
+    assert value(hass, "event", "power_button") == "unknown"
+    # The same on a later link.
+    goggles.drop_link()
+    await settle(hass)
+    goggles.clicks = 1
+    await later(hass, clock, 31)
+    entry.runtime_data.check_presence()
+    await settle(hass)
+    await later(hass, clock, BUTTON_SETTLE_SECONDS + 0.1)
+    assert goggles.connects == 2 and goggles.starts == []
+    # A real press after that still works.
+    goggles.clicks_expire()
+    await settle(hass)
+    await press(hass, goggles, clock)
+    assert len(goggles.starts) == 1
+    await remove(hass, entry)
