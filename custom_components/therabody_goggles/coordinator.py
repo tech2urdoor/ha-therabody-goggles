@@ -1,6 +1,7 @@
 """Polling coordinator for SmartGoggles."""
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import logging
 import time
@@ -15,10 +16,10 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from . import protocol as P
-from .const import (BUTTON_SETTLE_SECONDS, CUSTOM_CHAMBERS, CUSTOM_MOTORS, LET_GO_SECONDS, DEFAULT_SETTINGS, DOMAIN, HEAT_LEVELS, IDLE_DISCONNECT_SECONDS, IDLE_INTERVAL, MONITOR_CHECK_INTERVAL,
+from .const import (BUTTON_SETTLE_SECONDS, CUSTOM_CHAMBERS, CUSTOM_MOTORS, LET_GO_SECONDS, DEFAULT_SETTINGS, DOMAIN, DURATION_MAX, HEAT_LEVELS, IDLE_DISCONNECT_SECONDS, IDLE_INTERVAL, MONITOR_CHECK_INTERVAL,
                     MONITOR_COOLDOWN_MAX_SECONDS, MONITOR_COOLDOWN_SECONDS, MONITOR_KEY, MONITOR_KICK_SECONDS,
                     MONITOR_NO_PULSE_SECONDS, MONITOR_RETRY_SECONDS, MODES, POWER_BUTTON_KEY, PRESENCE_FRESH_SECONDS, RUNNING_INTERVAL,
-                    VIBRATION_LEVELS, WORN_HOLD_SECONDS)
+                    STOP_SETTLE_SECONDS, VIBRATION_LEVELS, WORN_HOLD_SECONDS)
 from .device import GogglesClient, GogglesError
 
 _LOGGER = logging.getLogger(__name__)
@@ -44,6 +45,7 @@ class GogglesCoordinator(DataUpdateCoordinator[P.Status]):
         self._monitor_releases = 0  # times in a row let go with no pulse
         self._last_kick = 0.0
         self.polled_asleep = False  # the last poll found them asleep and kept the last-known status
+        self._may_run_until = 0.0  # monotonic; when the session last heard running is over at the latest
         self._last_flags: tuple | None = None
         self._last_clicks: int | None = None  # None until a link's first status says where the count stands
         self._pending_clicks = 0
@@ -56,6 +58,8 @@ class GogglesCoordinator(DataUpdateCoordinator[P.Status]):
     def _pushed_status(self, status: P.Status) -> None:
         """Every status frame, asked for or pushed (the goggles push one on each change, a button press included)."""
         self._retime(status)
+        if status.running:
+            self._may_run_until = time.monotonic() + DURATION_MAX * 60 - status.elapsed
         self._follow_goggles(status)
         self._track_clicks(status.clicks)
         self.async_set_updated_data(status)
@@ -243,7 +247,9 @@ class GogglesCoordinator(DataUpdateCoordinator[P.Status]):
         """A pulse in the last WORN_HOLD_SECONDS while streaming. Unknown when nothing is listening for one."""
         if self.client.heart_rate_streaming:
             return time.monotonic() - self._last_pulse < WORN_HOLD_SECONDS
-        return False if self.monitor_enabled else None
+        if not self.monitor_enabled or self.monitor_active or not self.last_update_success:
+            return None  # switched off, or it should be listening and isn't
+        return False
 
     @callback
     def async_update_listeners(self) -> None:
@@ -301,6 +307,13 @@ class GogglesCoordinator(DataUpdateCoordinator[P.Status]):
             raise HomeAssistantError("The goggles are asleep. Press their power button, then try again.")
 
     async def _async_update_data(self) -> P.Status:
+        if not self.awake and self.data is not None and self.data.running and time.monotonic() < self._may_run_until:
+            # Silence isn't sleep in the middle of a session: out of range, they may still be heating. So it's a failed
+            # read, not off, until the longest session there is would be over.
+            self.monitor_active = False
+            self.update_interval = MONITOR_CHECK_INTERVAL
+            self._clear_heart_rate()
+            raise UpdateFailed("a session was running when they were last heard, and they haven't been heard since")
         if not self.awake:
             # Not an error: they sleep most of the day. Keep the entities available with the last-known battery.
             self.polled_asleep = True
@@ -390,7 +403,13 @@ class GogglesCoordinator(DataUpdateCoordinator[P.Status]):
                     await self.client.request(P.T_CONTROL, P.control_preset(m, False), required=False)
         except GogglesError as err:
             raise HomeAssistantError(str(err)) from err
+        # A stop whose answer never comes raises nothing above, so go by what they say after it.
         await self.async_refresh()
+        if self.last_update_success and self.data is not None and self.data.running:
+            await asyncio.sleep(STOP_SETTLE_SECONDS)
+            await self.async_refresh()
+        if not self.last_update_success or (self.data is not None and self.data.running):
+            raise HomeAssistantError("The goggles didn't confirm that the session stopped. Try again, or take them off.")
 
     async def async_shutdown(self) -> None:
         if self._clicks_cancel:

@@ -29,7 +29,8 @@ button, or taking them off the charger, wakes them. [More under Limits](#limits)
 
 ## Install
 
-Needs Home Assistant 2025.6 or newer. It has only been run on 2026.11.
+Needs Home Assistant 2025.6 or newer. With real goggles it has only been run on 2026.11. With pretend
+ones the tests pass on 2025.6, 2026.10 and 2026.12.
 
 ### With HACS
 
@@ -64,8 +65,8 @@ entity ids look like `switch.smartgoggles_xxxx_session`.
 | `Mode`, `Session running`, `Session elapsed` | What's running now |
 | `Heat`, `Heat temperature`, `Heat level`, `Vibration`, `Vibration level` | What the goggles are doing now. These follow presses of the goggles' own heat and vibration buttons |
 | `Heart rate` (bpm), `Heart rate variability` (RMSSD, ms) | While they're worn and Home Assistant is connected. See [Heart rate](#heart-rate) |
-| `Awake` | On while the goggles advertise or are connected. Off means asleep, and nothing can reach them |
-| `Worn` | On while the heart-rate sensor finds a pulse, held for 30 seconds after the last one |
+| `Awake` | On while the goggles advertise or are connected. Off means asleep or out of range, and nothing can reach them |
+| `Worn` | On while the heart-rate sensor finds a pulse, held for 30 seconds after the last one. Unknown when nothing is listening for one |
 | `Power button` event | Single, double, triple or more presses, while Home Assistant is connected. See [The power button](#the-power-button) |
 | `Custom air` switches, `Custom air order`, `Custom inflate/hold/release time`, `Custom vibration motor` switches | The Custom routine. See [Routines of your own](#routines-of-your-own) |
 | `Heart-rate monitor` switch (configuration) | On (default): stream heart rate whenever they're worn. Off: only during sessions |
@@ -233,6 +234,11 @@ With automations like these, you may want `Power button starts and stops session
   the charger or when their power button is pressed. A start or stop sent while they sleep says so.
 - **They go to sleep by themselves** a few minutes after leaving the charger, and about 3 minutes after
   the connection drops if left alone. Whether they'd sleep while still connected and worn isn't known.
+- **Lost in the middle of a session, they show as unavailable, not off.** Out of range they may still be
+  heating, so Home Assistant doesn't claim to know until it hears them again, or until 30 minutes are up,
+  the longest a session can last. Whether a session carries on without the connection hasn't been seen.
+- **A stop has to be confirmed.** If the goggles still report a session after a stop, or can't be read,
+  the stop fails with an error. Take them off if you're not sure.
 - **No session on the charger.** The goggles refuse to start one while charging. Home Assistant
   then says "they are charging. Unplug them first."
 - **The power button doesn't switch them off while connected.** See [The power button](#the-power-button).
@@ -279,6 +285,7 @@ with the same frames this integration sends, not yet through Home Assistant.
 | A Custom routine from Home Assistant | No | |
 | Wave and pulse vibration | No | |
 | A non-zero error code | No | |
+| Losing them in the middle of a session, and a stop they don't confirm | No | Run against pretend goggles only |
 | Second-generation goggles | No | |
 
 ## Report your goggles

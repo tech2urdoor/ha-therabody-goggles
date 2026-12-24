@@ -46,18 +46,29 @@ jobs:
         run: python tests/test_protocol.py
 
   homeassistant:
-    name: Runs in Home Assistant, against pretend goggles
+    name: Runs in Home Assistant (${{ matrix.version }}), against pretend goggles
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: newest
+            python: "3.14"
+            kit: pytest-homeassistant-custom-component
+          # The oldest one hacs.json allows. A newer pycares leaves a thread behind that this kit counts as a leak.
+          - version: "2025.6.0"
+            python: "3.13"
+            kit: pytest-homeassistant-custom-component==0.13.251 pycares<4.9
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: ${{ matrix.python }}
       - name: Every file compiles
         run: python -m compileall -q custom_components tests
       - name: Install Home Assistant's test kit and what its Bluetooth integrations need
         run: |
-          pip install pytest-homeassistant-custom-component
+          echo "${{ matrix.kit }}" | xargs pip install
           python tests/check_imports.py --requirements > "$RUNNER_TEMP/requirements.txt"
           pip install -r "$RUNNER_TEMP/requirements.txt"
       - name: Every module imports

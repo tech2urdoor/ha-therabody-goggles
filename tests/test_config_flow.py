@@ -1,6 +1,7 @@
 """Adding the goggles: found by Bluetooth discovery, or picked from goggles heard now."""
 from __future__ import annotations
 
+import inspect
 from unittest.mock import patch
 
 from bleak.backends.device import BLEDevice
@@ -17,13 +18,15 @@ from custom_components.therabody_goggles import config_flow
 from custom_components.therabody_goggles.const import DOMAIN
 
 OTHER = "AA:BB:CC:DD:56:78"
+# The bleak that came with older Home Assistants wants the signal strength here too.
+OLDER_BLEAK = {"rssi": -60} if "rssi" in inspect.signature(BLEDevice).parameters else {}
 
 
 def heard(address: str = ADDRESS, name: str = "SmartGoggles") -> BluetoothServiceInfoBleak:
     adv = AdvertisementData(local_name=name, manufacturer_data={}, service_data={}, service_uuids=[], tx_power=None,
                             rssi=-60, platform_data=())
     return BluetoothServiceInfoBleak(name=name, address=address, rssi=-60, manufacturer_data={}, service_data={},
-                                     service_uuids=[], source="local", device=BLEDevice(address, name, None),
+                                     service_uuids=[], source="local", device=BLEDevice(address, name, None, **OLDER_BLEAK),
                                      advertisement=adv, connectable=True, time=0.0, tx_power=None)
 
 

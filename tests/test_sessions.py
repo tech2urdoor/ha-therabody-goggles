@@ -11,6 +11,7 @@ from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
+from custom_components.therabody_goggles import coordinator as coordinator_module
 from custom_components.therabody_goggles.const import BUTTON_SETTLE_SECONDS, DOMAIN
 from helpers import add_goggles, call, entity_id, later, remove, settle, state, value
 
@@ -165,6 +166,33 @@ async def test_asleep_sends_nothing(hass: HomeAssistant, goggles, clock) -> None
     with pytest.raises(HomeAssistantError, match="asleep"):
         await turn_off(hass)
     assert goggles.received[before:] == [] and goggles.connects == 1
+    await remove(hass, entry)
+
+
+async def test_a_stop_they_never_got_is_an_error(
+    hass: HomeAssistant, goggles, quick_timeouts, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(coordinator_module, "STOP_SETTLE_SECONDS", 0, raising=False)
+    entry = await add_goggles(hass)
+    session = entity_id(hass, "switch", "session")
+    await call(hass, "switch", "turn_on", session)
+    goggles.missed.add(0x02)
+    with pytest.raises(HomeAssistantError, match="didn't confirm"):
+        await call(hass, "switch", "turn_off", session)
+    assert goggles.running and value(hass, "switch", "session") == STATE_ON
+    goggles.missed.clear()
+    await call(hass, "switch", "turn_off", session)
+    assert not goggles.running and value(hass, "switch", "session") == STATE_OFF
+    await remove(hass, entry)
+
+
+async def test_a_stop_goes_by_the_status_when_its_answer_is_lost(hass: HomeAssistant, goggles, quick_timeouts) -> None:
+    entry = await add_goggles(hass)
+    session = entity_id(hass, "switch", "session")
+    await call(hass, "switch", "turn_on", session)
+    goggles.drop_next.add(0x02)
+    await call(hass, "switch", "turn_off", session)
+    assert not goggles.running and value(hass, "switch", "session") == STATE_OFF
     await remove(hass, entry)
 
 

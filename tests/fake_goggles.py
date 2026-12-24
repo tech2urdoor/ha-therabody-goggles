@@ -69,6 +69,7 @@ class FakeGoggles:
         self.refuse_start = False  # refuse the next start even off the charger
         self.drop_next: set[int] = set()  # frame types whose next answer is lost
         self.silent: set[int] = set()  # frame types never answered
+        self.missed: set[int] = set()  # frame types they never get, as when a command comes right behind another
         self.received: list[tuple[int, bytes]] = []
         self.connects = 0
         self.streaming = False
@@ -165,6 +166,8 @@ class FakeGoggles:
         ftype, data = read_phone_frame(raw)
         self.received.append((ftype, data))
         assert ftype not in (0xE0, 0xE1, 0xE2), "firmware-update frame sent"
+        if ftype in self.missed:
+            return
         if ftype == 0x01:
             self._send(b"AT+MINFO")
             ok = data == b"Goggles" and not self.refuse_handshake

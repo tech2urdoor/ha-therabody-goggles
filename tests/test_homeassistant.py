@@ -5,12 +5,19 @@ unload, the coordinator's polls, a dropped link and its recovery, sleep, the hea
 """
 from __future__ import annotations
 
+import json
+from pathlib import Path
+from unittest.mock import patch
+
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util.yaml import parse_yaml
 from pytest_homeassistant_custom_component.common import mock_restore_cache, mock_restore_cache_with_extra_data
 
+from custom_components.therabody_goggles import coordinator as coordinator_module
+from custom_components.therabody_goggles.device import GogglesClient, GogglesError
 from custom_components.therabody_goggles.const import (DOMAIN, IDLE_DISCONNECT_SECONDS, IDLE_INTERVAL,
                                                         MONITOR_CHECK_INTERVAL, MONITOR_COOLDOWN_SECONDS,
                                                         MONITOR_NO_PULSE_SECONDS, RUNNING_INTERVAL, WORN_HOLD_SECONDS)
@@ -224,6 +231,7 @@ async def test_asleep_keeps_the_last_battery_and_shows_off(hass: HomeAssistant, 
     entry = await add_goggles(hass)
     await call(hass, "switch", "turn_on", entity_id(hass, "switch", "session"))
     assert value(hass, "switch", "session") == STATE_ON
+    await call(hass, "switch", "turn_off", entity_id(hass, "switch", "session"))
     goggles.fall_asleep()
     await settle(hass)
     await later(hass, clock, 60)
@@ -236,6 +244,74 @@ async def test_asleep_keeps_the_last_battery_and_shows_off(hass: HomeAssistant, 
     assert value(hass, "binary_sensor", "awake") == STATE_OFF
     assert value(hass, "binary_sensor", "worn") == STATE_OFF
     assert value(hass, "sensor", "heart_rate") == STATE_UNKNOWN
+    await remove(hass, entry)
+
+
+async def test_lost_in_a_session_is_unavailable_not_off(hass: HomeAssistant, goggles, clock) -> None:
+    """Silence isn't sleep while a session may still be running, heat and all: they could be out of range."""
+    entry = await add_goggles(hass)
+    c = coordinator(hass)
+    await call(hass, "switch", "turn_on", entity_id(hass, "switch", "session"))
+    goggles.in_range = False
+    goggles.drop_link()
+    await settle(hass)
+    await later(hass, clock, 60)
+    assert not c.last_update_success and not c.polled_asleep
+    for platform, key in (("switch", "session"), ("binary_sensor", "running"), ("binary_sensor", "heat"),
+                          ("sensor", "mode"), ("sensor", "heat_level")):
+        assert value(hass, platform, key) == STATE_UNAVAILABLE, key
+    assert value(hass, "binary_sensor", "awake") == STATE_OFF
+    # Heard again, they're read again.
+    goggles.in_range = True
+    await later(hass, clock, 15)
+    c.check_presence()
+    await settle(hass)
+    assert value(hass, "switch", "session") == STATE_ON
+    # Not heard for longer than any session lasts, they're off whatever happened.
+    goggles.in_range = False
+    goggles.drop_link()
+    await settle(hass)
+    await later(hass, clock, 31 * 60)
+    assert c.last_update_success and c.polled_asleep
+    assert value(hass, "switch", "session") == STATE_OFF
+    assert value(hass, "sensor", "battery") == "80"
+    await remove(hass, entry)
+
+
+async def test_worn_is_unknown_when_nothing_is_listening_for_a_pulse(hass: HomeAssistant, goggles, clock) -> None:
+    async def fails(self, on: bool) -> None:
+        raise GogglesError("write failed")
+
+    with patch.object(GogglesClient, "set_heart_rate_stream", fails):
+        entry = await add_goggles(hass)
+        assert coordinator(hass).monitor_active and not goggles.streaming
+        assert value(hass, "binary_sensor", "worn") == STATE_UNKNOWN
+    goggles.connect_failures = 9
+    goggles.drop_link()
+    await settle(hass)
+    await coordinator(hass).async_refresh()
+    await settle(hass)
+    assert value(hass, "binary_sensor", "awake") == STATE_ON, "advertising, but it can't connect"
+    assert value(hass, "binary_sensor", "worn") == STATE_UNKNOWN
+    await remove(hass, entry)
+
+
+async def test_everything_shown_has_its_words(hass: HomeAssistant, goggles) -> None:
+    """Home Assistant shows the bare key of anything the translations leave out."""
+    entry = await add_goggles(hass)
+    here = Path(coordinator_module.__file__).parent
+    words = json.loads((here / "strings.json").read_text())
+    assert words == json.loads((here / "translations" / "en.json").read_text())
+    entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+    assert {(item.domain, item.translation_key) for item in entities} == {
+        (platform, key) for platform, keys in words["entity"].items() for key in keys
+    }
+    for item in entities:
+        mine = words["entity"][item.domain][item.translation_key]
+        assert set((item.capabilities or {}).get("options", [])) == set(mine.get("state", {})), item.entity_id
+    actions = parse_yaml((here / "services.yaml").read_text())
+    assert {name: set(action.get("fields", {})) for name, action in actions.items()} == {
+        name: set(action.get("fields", {})) for name, action in words["services"].items()}
     await remove(hass, entry)
 
 

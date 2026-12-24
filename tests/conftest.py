@@ -5,6 +5,7 @@ Home Assistant's Bluetooth stack runs with no adapter, and the integration's con
 """
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -18,6 +19,9 @@ sys.path.insert(0, str(HERE.parent))
 
 from fake_goggles import ADDRESS, FakeGoggles, service_info  # noqa: E402
 
+DOMAIN = "therabody_goggles"
+ISSUES = json.loads((HERE.parent / "custom_components" / DOMAIN / "manifest.json").read_text())["issue_tracker"]
+
 
 @pytest.fixture(autouse=True)
 def _custom_integrations(request: pytest.FixtureRequest) -> None:
@@ -25,6 +29,17 @@ def _custom_integrations(request: pytest.FixtureRequest) -> None:
     if "hass" in request.fixturenames:
         request.getfixturevalue("enable_custom_integrations")
         request.getfixturevalue("enable_bluetooth")
+
+
+@pytest.fixture(autouse=True)
+def _home_assistant_has_no_complaints(caplog: pytest.LogCaptureFixture):
+    """Home Assistant logs what an integration does wrong, and the release it stops working in, and passes anyway.
+
+    Each complaint ends with where to report it, which is this integration's issue tracker.
+    """
+    yield
+    said = [record.getMessage() for when in ("setup", "call") for record in caplog.get_records(when)]
+    assert [text for text in said if ISSUES in text or (DOMAIN in text and "deprecat" in text.lower())] == []
 
 
 class Clock:
