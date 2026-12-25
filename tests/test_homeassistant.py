@@ -181,6 +181,23 @@ async def test_on_the_charger_polls_every_10_min_and_lets_go(hass: HomeAssistant
     await remove(hass, entry)
 
 
+async def test_an_advert_during_a_read_starts_no_second_one(hass: HomeAssistant, goggles, clock) -> None:
+    """Both can come due together, and which goes first differs from one machine to the next."""
+    goggles.charging = True
+    entry = await add_goggles(hass)
+    await later(hass, clock, IDLE_DISCONNECT_SECONDS + 1)
+    clock.now += IDLE_INTERVAL.total_seconds()
+    c = coordinator(hass)
+    reads = goggles.count(0x03)
+    read = hass.async_create_task(c.async_refresh())
+    assert c.client.lock.locked() and not goggles.connected  # under way, not connected yet
+    c.advertisement_seen()
+    await read
+    await settle(hass)
+    assert goggles.count(0x03) == reads + 1
+    await remove(hass, entry)
+
+
 async def test_dropped_link_recovers_on_the_next_advert(hass: HomeAssistant, goggles, clock) -> None:
     entry = await add_goggles(hass)
     goggles.drop_link()

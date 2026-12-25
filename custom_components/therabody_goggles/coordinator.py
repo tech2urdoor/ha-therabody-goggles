@@ -270,8 +270,8 @@ class GogglesCoordinator(DataUpdateCoordinator[P.Status]):
     @callback
     def advertisement_seen(self) -> None:
         """Connect when the goggles advertise: after a failed poll, or to start the heart-rate monitor."""
-        if self.client.connected:
-            return
+        if self.client.connected or self.client.lock.locked():
+            return  # locked means a read is already under way, and a second would only queue behind it
         now = time.monotonic()
         if now < self._monitor_next_try or now - self._last_kick < MONITOR_KICK_SECONDS:
             return
